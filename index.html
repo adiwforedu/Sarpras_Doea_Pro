@@ -4110,6 +4110,7 @@
     }
 
     function submitFormAset(e) {
+    async function submitFormAset(e) {
       e.preventDefault();
       const mode = document.getElementById('aset-form-mode').value;
       const id = document.getElementById('aset-form-id').value;
@@ -4144,8 +4145,17 @@
         };
         dbAset.unshift(newAsset);
         showToast(`Aset baru "${nama}" berhasil ditambahkan ke inventaris!`, 'success');
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      const origBtnText = submitBtn ? submitBtn.innerHTML : '';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menyimpan...';
+      }
+
+      try {
         if (gasApiUrl) {
           gasApiCall('createRecord', 'Inventaris', {
+          const payload = {
             kode_inventaris: kode,
             nama_barang: nama,
             kategori: kategori,
@@ -4156,6 +4166,24 @@
             kondisi: kondisi,
             nilai_perolehan: harga
           }).catch(err => showToast('Gagal sinkron ke Google Sheets: ' + err.message, 'danger'));
+          };
+          if (mode === 'add') {
+            await gasApiCall('createRecord', 'Inventaris', payload);
+          } else {
+            await gasApiCall('updateRecord', 'Inventaris', payload, id);
+          }
+          await syncInventarisFromGAS();
+        } else {
+          if (mode === 'add') {
+            const newId = 'AST-' + Date.now().toString().slice(-6);
+            dbAset.unshift({ id: newId, kode, nama, kategori, merk, ruang, tgl, harga, kondisi, sumber, bahan, thn });
+          } else {
+            const item = dbAset.find(a => a.id === id);
+            if (item) {
+              Object.assign(item, { kode, nama, kategori, merk, ruang, tgl, harga, kondisi, sumber, bahan, thn });
+            }
+          }
+          localStorage.setItem('sim_sarpras_db_aset_v1', JSON.stringify(dbAset));
         }
       } else {
         const item = dbAset.find(a => a.id === id);
@@ -4172,6 +4200,23 @@
           item.bahan = bahan;
           item.thn = thn;
           showToast(`Data aset "${nama}" berhasil diperbarui!`, 'success');
+
+        closeModal('modal-form-aset');
+        applyAsetFilter();
+        renderKIRTable();
+        renderDashboardRecentTable();
+
+        // Cek apakah data baru tersaring oleh filter aktif
+        const fFrom = document.getElementById('filter-aset-dari')?.value;
+        const fTo = document.getElementById('filter-aset-sampai')?.value;
+        const fKat = document.getElementById('filter-aset-kategori')?.value;
+        const hiddenByDate = (fFrom && tgl && tgl < fFrom) || (fTo && tgl && tgl > fTo);
+        const hiddenByKat = (fKat && fKat !== 'Semua Kategori' && fKat !== kategori);
+
+        if (hiddenByDate || hiddenByKat) {
+          showToast(`Aset "${nama}" berhasil disimpan ke database, namun tidak tampil karena filter aktif.`, 'warning');
+        } else {
+          showToast(`Aset "${nama}" berhasil disimpan dan disinkronkan!`, 'success');
         }
       }
 
@@ -4180,6 +4225,12 @@
         localStorage.setItem('sim_sarpras_db_aset_v1', JSON.stringify(dbAset));
       } catch (err) {
         console.error('Save error:', err);
+        showToast('Gagal menyimpan ke Google Sheets: ' + err.message, 'danger');
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = origBtnText;
+        }
       }
 
       closeModal('modal-form-aset');
@@ -6094,6 +6145,7 @@
         MASTER_DATA_STORE.lastSync = json.timestamp;
 
         populateDynamicDropdowns();
+        await syncInventarisFromGAS();
         updateSyncIndicator('success', 'Database: Online');
       } catch (err) {
         console.warn('Sinkronisasi GAS gagal:', err);
@@ -6121,6 +6173,40 @@
           katList.map(k => `<option value="${k.nama_kategori}">${k.nama_kategori}</option>`).join('');
         if (current) sel.value = current;
       });
+    }
+
+    async function syncInventarisFromGAS() {
+      if (!gasApiUrl) return;
+      try {
+        const res = await fetch(gasApiUrl + '?action=getRecords&entity=Inventaris');
+        const json = await res.json();
+        if (json.status === 'success' && Array.isArray(json.data?.records)) {
+          const remoteAset = json.data.records.map(r => ({
+            id: r.id,
+            kode: r.kode_inventaris || '',
+            nama: r.nama_barang || '',
+            kategori: r.kategori || '',
+            merk: r.merk_spesifikasi || '-',
+            ruang: r.ruangan || '',
+            tgl: (r.created_at || '').split('T')[0] || new Date().toISOString().split('T')[0],
+            harga: Number(r.nilai_perolehan) || 0,
+            kondisi: r.kondisi || 'Baik',
+            sumber: r.sumber_dana || 'BOS',
+            bahan: '-',
+            thn: Number(r.tahun_perolehan) || 2026
+          })).reverse();
+          if (remoteAset.length > 0) {
+            dbAset.length = 0;
+            dbAset.push(...remoteAset);
+            localStorage.setItem('sim_sarpras_db_aset_v1', JSON.stringify(dbAset));
+            if (typeof applyAsetFilter === 'function') applyAsetFilter();
+            if (typeof renderKIRTable === 'function') renderKIRTable();
+            if (typeof renderDashboardRecentTable === 'function') renderDashboardRecentTable();
+          }
+        }
+      } catch (err) {
+        console.warn('Gagal sinkronisasi Inventaris:', err);
+      }
     }
 
     async function gasApiCall(action, entity, data = {}, id = null) {
