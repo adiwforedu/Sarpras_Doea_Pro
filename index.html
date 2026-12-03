@@ -1043,7 +1043,7 @@
             </div>
             <div>
               <label class="block font-semibold text-slate-700 mb-1">Sampai Tanggal:</label>
-              <input type="date" id="aset-filter-end" onchange="applyAsetFilter()" value="2026-10-31" class="w-full p-2 bg-white border border-slate-300 rounded-lg outline-none">
+              <input type="date" id="aset-filter-end" onchange="applyAsetFilter()" value="2026-12-31" class="w-full p-2 bg-white border border-slate-300 rounded-lg outline-none">
             </div>
             <div>
               <label class="block font-semibold text-slate-700 mb-1">Kategori:</label>
@@ -4171,11 +4171,11 @@
         renderDashboardRecentTable();
 
         // Cek apakah data baru tersaring oleh filter aktif
-        const fFrom = document.getElementById('filter-aset-dari')?.value;
-        const fTo = document.getElementById('filter-aset-sampai')?.value;
-        const fKat = document.getElementById('filter-aset-kategori')?.value;
+        const fFrom = document.getElementById('aset-filter-start')?.value;
+        const fTo = document.getElementById('aset-filter-end')?.value;
+        const fKat = document.getElementById('aset-filter-kategori')?.value;
         const hiddenByDate = (fFrom && tgl && tgl < fFrom) || (fTo && tgl && tgl > fTo);
-        const hiddenByKat = (fKat && fKat !== 'Semua Kategori' && fKat !== kategori);
+        const hiddenByKat = (fKat && fKat !== 'ALL' && fKat !== 'Semua Kategori' && fKat !== kategori);
 
         if (hiddenByDate || hiddenByKat) {
           showToast(`Aset "${nama}" berhasil disimpan ke database, namun tidak tampil karena filter aktif.`, 'warning');
@@ -4236,7 +4236,7 @@
 
     function resetAsetFilter() {
       document.getElementById('aset-filter-start').value = '2024-01-01';
-      document.getElementById('aset-filter-end').value = '2026-10-31';
+      document.getElementById('aset-filter-end').value = new Date().getFullYear() + '-12-31';
       document.getElementById('aset-filter-kategori').value = 'all';
       renderAsetTable(dbAset);
     }
