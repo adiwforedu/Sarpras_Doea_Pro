@@ -4144,6 +4144,19 @@
         };
         dbAset.unshift(newAsset);
         showToast(`Aset baru "${nama}" berhasil ditambahkan ke inventaris!`, 'success');
+        if (gasApiUrl) {
+          gasApiCall('createRecord', 'Inventaris', {
+            kode_inventaris: kode,
+            nama_barang: nama,
+            kategori: kategori,
+            ruangan: ruang,
+            tahun_perolehan: thn,
+            sumber_dana: sumber,
+            jumlah: 1,
+            kondisi: kondisi,
+            nilai_perolehan: harga
+          }).catch(err => showToast('Gagal sinkron ke Google Sheets: ' + err.message, 'danger'));
+        }
       } else {
         const item = dbAset.find(a => a.id === id);
         if (item) {
@@ -4728,6 +4741,21 @@
       renderAduanTable();
       updateMapAlerts();
       closeModal('modal-form-aduan');
+
+      if (gasApiUrl) {
+        gasApiCall('createRecord', 'Pengaduan', {
+          no_tiket: newTiket.noTiket,
+          tgl_lapor: newTiket.tgl,
+          pelapor: newTiket.pelapor,
+          peran: newTiket.peran,
+          ruangan: newTiket.ruang,
+          kategori_kerusakan: newTiket.kategori,
+          deskripsi: newTiket.deskripsi,
+          urgensi: newTiket.urgensi,
+          status_aduan: newTiket.status,
+          teknisi: newTiket.teknisi
+        }).catch(err => showToast('Gagal kirim aduan ke Google Sheets: ' + err.message, 'danger'));
+      }
 
       showToast('Laporan kerusakan berhasil diajukan! Ruang ' + ruang + ' otomatis menyala berkedip merah di denah.', 'danger');
       selectModule('lokasi');
