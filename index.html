@@ -3584,7 +3584,7 @@
       `).join('');
     }
 
-    function submitFormPinjam(e) {
+    async function submitFormPinjam(e) {
       e.preventDefault();
       const nama = document.getElementById('pinjam-input-nama').value.trim();
       const peran = document.getElementById('pinjam-input-peran').value;
@@ -3594,26 +3594,56 @@
       const tglKembali = document.getElementById('pinjam-input-tgl-kembali').value;
       const keperluan = document.getElementById('pinjam-input-keperluan').value.trim();
 
-      const newPjm = {
-        id: 'PJM-2026-0' + (dbPeminjaman.length + 1),
-        kodeAset: kode,
-        namaAset: namaAset,
-        kategori: kat,
-        lokasi: lokasi,
-        peminjam: nama,
-        peran: peran,
-        tglPinjam: tglPinjam,
-        tglKembali: tglKembali,
-        status: 'Dipinjam',
-        kondisi: 'Baik',
-        keperluan: keperluan
-      };
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      const origBtnText = submitBtn ? submitBtn.innerHTML : '';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Menyimpan...';
+      }
 
-      dbPeminjaman.unshift(newPjm);
-      renderPeminjamanTable();
-      closeModal('modal-form-pinjam');
-      showToast('Peminjaman barang berhasil dicatat!', 'success');
-      selectModule('peminjaman');
+      const kodePinjam = 'PJM-' + Date.now().toString().slice(-6);
+      try {
+        if (gasApiUrl) {
+          await gasApiCall('createRecord', 'Peminjaman', {
+            kode_pinjam: kodePinjam,
+            peminjam: nama,
+            peran_peminjam: peran,
+            nama_barang: `${namaAset} (${kode})`,
+            ruangan_tujuan: lokasi || '-',
+            jumlah: 1,
+            tgl_pinjam: tglPinjam,
+            tgl_kembali_rencana: tglKembali,
+            status_peminjaman: 'Dipinjam'
+          });
+          await syncPeminjamanFromGAS();
+        } else {
+          dbPeminjaman.unshift({
+            id: kodePinjam,
+            kodeAset: kode,
+            namaAset: namaAset,
+            kategori: kat,
+            lokasi: lokasi,
+            peminjam: nama,
+            peran: peran,
+            tglPinjam: tglPinjam,
+            tglKembali: tglKembali,
+            status: 'Dipinjam',
+            kondisi: 'Baik',
+            keperluan: keperluan
+          });
+        }
+        renderPeminjamanTable();
+        closeModal('modal-form-pinjam');
+        showToast('Peminjaman barang berhasil dicatat ke database!', 'success');
+        selectModule('peminjaman');
+      } catch (err) {
+        showToast('Gagal menyimpan peminjaman ke Google Sheets: ' + err.message, 'danger');
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = origBtnText;
+        }
+      }
     }
 
     function kembalikanAset(id) {
@@ -4721,15 +4751,22 @@
       openModal('modal-form-aduan');
     }
 
-    function submitFormAduan(e) {
+    async function submitFormAduan(e) {
       e.preventDefault();
       const nama = document.getElementById('aduan-input-nama').value.trim();
       const peran = document.getElementById('aduan-input-peran').value;
       const ruang = document.getElementById('aduan-input-ruang').value;
       const desk = document.getElementById('aduan-input-deskripsi').value.trim();
 
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      const origBtnText = submitBtn ? submitBtn.innerHTML : '';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Mengirim...';
+      }
+
       const newTiket = {
-        noTiket: 'TKT-2026-0' + (dbAduan.length + 1),
+        noTiket: 'TKT-' + Date.now().toString().slice(-6),
         tgl: new Date().toISOString().split('T')[0],
         pelapor: nama,
         peran: peran,
@@ -4741,29 +4778,38 @@
         teknisi: 'Tim Sarpras'
       };
 
-      dbAduan.unshift(newTiket);
-      renderAduanTable();
-      updateMapAlerts();
-      closeModal('modal-form-aduan');
-
-      if (gasApiUrl) {
-        gasApiCall('createRecord', 'Pengaduan', {
-          no_tiket: newTiket.noTiket,
-          tgl_lapor: newTiket.tgl,
-          pelapor: newTiket.pelapor,
-          peran: newTiket.peran,
-          ruangan: newTiket.ruang,
-          kategori_kerusakan: newTiket.kategori,
-          deskripsi: newTiket.deskripsi,
-          urgensi: newTiket.urgensi,
-          status_aduan: newTiket.status,
-          teknisi: newTiket.teknisi
-        }).catch(err => showToast('Gagal kirim aduan ke Google Sheets: ' + err.message, 'danger'));
+      try {
+        if (gasApiUrl) {
+          await gasApiCall('createRecord', 'Pengaduan', {
+            no_tiket: newTiket.noTiket,
+            tgl_lapor: newTiket.tgl,
+            pelapor: newTiket.pelapor,
+            peran: newTiket.peran,
+            ruangan: newTiket.ruang,
+            kategori_kerusakan: newTiket.kategori,
+            deskripsi: newTiket.deskripsi,
+            urgensi: newTiket.urgensi,
+            status_aduan: newTiket.status,
+            teknisi: newTiket.teknisi
+          });
+          await syncPengaduanFromGAS();
+        } else {
+          dbAduan.unshift(newTiket);
+        }
+        renderAduanTable();
+        updateMapAlerts();
+        closeModal('modal-form-aduan');
+        showToast('Laporan kerusakan berhasil dicatat ke database! Ruang ' + ruang + ' menyala di denah.', 'danger');
+        selectModule('lokasi');
+        pulseRoomByName(ruang);
+      } catch (err) {
+        showToast('Gagal kirim aduan ke Google Sheets: ' + err.message, 'danger');
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = origBtnText;
+        }
       }
-
-      showToast('Laporan kerusakan berhasil diajukan! Ruang ' + ruang + ' otomatis menyala berkedip merah di denah.', 'danger');
-      selectModule('lokasi');
-      pulseRoomByName(ruang);
     }
 
     function selesaikanAduan(noTiket) {
@@ -6099,6 +6145,8 @@
 
         populateDynamicDropdowns();
         await syncInventarisFromGAS();
+        await syncPengaduanFromGAS();
+        await syncPeminjamanFromGAS();
         updateSyncIndicator('success', 'Database: Online');
       } catch (err) {
         console.warn('Sinkronisasi GAS gagal:', err);
@@ -6159,6 +6207,65 @@
         }
       } catch (err) {
         console.warn('Gagal sinkronisasi Inventaris:', err);
+      }
+    }
+
+    async function syncPengaduanFromGAS() {
+      if (!gasApiUrl) return;
+      try {
+        const res = await fetch(gasApiUrl + '?action=getRecords&entity=Pengaduan');
+        const json = await res.json();
+        if (json.status === 'success' && Array.isArray(json.data?.records)) {
+          const remoteAduan = json.data.records.map(r => ({
+            id: r.id,
+            noTiket: r.no_tiket || r.id,
+            tgl: (r.tgl_lapor || r.created_at || '').toString().split('T')[0],
+            pelapor: r.pelapor || '-',
+            peran: r.peran || 'Warga Sekolah',
+            ruang: r.ruangan || '-',
+            kategori: r.kategori_kerusakan || 'Fasilitas KBM',
+            deskripsi: r.deskripsi || '-',
+            urgensi: r.urgensi || 'Tinggi',
+            status: r.status_aduan || 'Proses',
+            teknisi: r.teknisi || 'Tim Sarpras'
+          })).reverse();
+          dbAduan.length = 0;
+          dbAduan.push(...remoteAduan);
+          if (typeof renderAduanTable === 'function') renderAduanTable();
+          if (typeof updateMapAlerts === 'function') updateMapAlerts();
+        }
+      } catch (err) {
+        console.warn('Gagal sinkronisasi Pengaduan:', err);
+      }
+    }
+
+    async function syncPeminjamanFromGAS() {
+      if (!gasApiUrl) return;
+      try {
+        const res = await fetch(gasApiUrl + '?action=getRecords&entity=Peminjaman');
+        const json = await res.json();
+        if (json.status === 'success' && Array.isArray(json.data?.records)) {
+          const remotePinjam = json.data.records.map(r => ({
+            id: r.kode_pinjam || r.id,
+            recordId: r.id,
+            kodeAset: r.kode_pinjam || '-',
+            namaAset: r.nama_barang || '-',
+            kategori: 'Sarpras',
+            lokasi: r.ruangan_tujuan || '-',
+            peminjam: r.peminjam || '-',
+            peran: r.peran_peminjam || '-',
+            tglPinjam: (r.tgl_pinjam || '').toString().split('T')[0],
+            tglKembali: (r.tgl_kembali_rencana || '').toString().split('T')[0],
+            status: r.status_peminjaman || 'Dipinjam',
+            kondisi: 'Baik',
+            keperluan: '-'
+          })).reverse();
+          dbPeminjaman.length = 0;
+          dbPeminjaman.push(...remotePinjam);
+          if (typeof renderPeminjamanTable === 'function') renderPeminjamanTable();
+        }
+      } catch (err) {
+        console.warn('Gagal sinkronisasi Peminjaman:', err);
       }
     }
 
