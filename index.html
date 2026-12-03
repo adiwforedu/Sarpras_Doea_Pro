@@ -6115,11 +6115,15 @@
       MASTER_DATA_STORE.status = state;
       const syncText = document.getElementById('sync-text');
       if (!syncText) return;
+      // Jalankan sinkronisasi di belakang layar tanpa mengubah teks menjadi loading yang mengganggu
+      if (state === 'syncing') {
+        syncText.textContent = 'Database: Online';
+        return;
+      }
       syncText.textContent = label;
       const dot = syncText.previousElementSibling;
       if (dot) {
         dot.className = 'w-2 h-2 rounded-full ' + (
-          state === 'syncing' ? 'bg-amber-400 animate-ping' :
           state === 'error' ? 'bg-rose-500' : 'bg-emerald-400 animate-pulse'
         );
       }
@@ -6144,9 +6148,11 @@
         MASTER_DATA_STORE.lastSync = json.timestamp;
 
         populateDynamicDropdowns();
-        await syncInventarisFromGAS();
-        await syncPengaduanFromGAS();
-        await syncPeminjamanFromGAS();
+        await Promise.allSettled([
+          syncInventarisFromGAS(),
+          syncPengaduanFromGAS(),
+          syncPeminjamanFromGAS()
+        ]);
         updateSyncIndicator('success', 'Database: Online');
       } catch (err) {
         console.warn('Sinkronisasi GAS gagal:', err);
