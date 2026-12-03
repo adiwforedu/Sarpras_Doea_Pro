@@ -4109,7 +4109,6 @@
       openModal('modal-form-aset');
     }
 
-    function submitFormAset(e) {
     async function submitFormAset(e) {
       e.preventDefault();
       const mode = document.getElementById('aset-form-mode').value;
@@ -4127,24 +4126,6 @@
       const bahan = document.getElementById('aset-input-bahan').value.trim();
       const thn = Number(document.getElementById('aset-input-thn').value) || 2026;
 
-      if (mode === 'add') {
-        const newId = 'AST-' + Date.now().toString().slice(-6);
-        const newAsset = {
-          id: newId,
-          kode: kode,
-          nama: nama,
-          kategori: kategori,
-          merk: merk,
-          ruang: ruang,
-          tgl: tgl,
-          harga: harga,
-          kondisi: kondisi,
-          sumber: sumber,
-          bahan: bahan,
-          thn: thn
-        };
-        dbAset.unshift(newAsset);
-        showToast(`Aset baru "${nama}" berhasil ditambahkan ke inventaris!`, 'success');
       const submitBtn = e.target.querySelector('button[type="submit"]');
       const origBtnText = submitBtn ? submitBtn.innerHTML : '';
       if (submitBtn) {
@@ -4154,7 +4135,6 @@
 
       try {
         if (gasApiUrl) {
-          gasApiCall('createRecord', 'Inventaris', {
           const payload = {
             kode_inventaris: kode,
             nama_barang: nama,
@@ -4165,7 +4145,6 @@
             jumlah: 1,
             kondisi: kondisi,
             nilai_perolehan: harga
-          }).catch(err => showToast('Gagal sinkron ke Google Sheets: ' + err.message, 'danger'));
           };
           if (mode === 'add') {
             await gasApiCall('createRecord', 'Inventaris', payload);
@@ -4185,21 +4164,6 @@
           }
           localStorage.setItem('sim_sarpras_db_aset_v1', JSON.stringify(dbAset));
         }
-      } else {
-        const item = dbAset.find(a => a.id === id);
-        if (item) {
-          item.kode = kode;
-          item.nama = nama;
-          item.kategori = kategori;
-          item.merk = merk;
-          item.ruang = ruang;
-          item.tgl = tgl;
-          item.harga = harga;
-          item.kondisi = kondisi;
-          item.sumber = sumber;
-          item.bahan = bahan;
-          item.thn = thn;
-          showToast(`Data aset "${nama}" berhasil diperbarui!`, 'success');
 
         closeModal('modal-form-aset');
         applyAsetFilter();
@@ -4218,13 +4182,7 @@
         } else {
           showToast(`Aset "${nama}" berhasil disimpan dan disinkronkan!`, 'success');
         }
-      }
-
-      // Save to localStorage
-      try {
-        localStorage.setItem('sim_sarpras_db_aset_v1', JSON.stringify(dbAset));
       } catch (err) {
-        console.error('Save error:', err);
         showToast('Gagal menyimpan ke Google Sheets: ' + err.message, 'danger');
       } finally {
         if (submitBtn) {
@@ -4232,11 +4190,6 @@
           submitBtn.innerHTML = origBtnText;
         }
       }
-
-      closeModal('modal-form-aset');
-      applyAsetFilter();
-      renderKIRTable();
-      renderDashboardRecentTable();
     }
 
     function hapusAset(id) {
